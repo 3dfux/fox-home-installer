@@ -20,3 +20,7 @@ No GitHub token is needed for local ZIP upload. This is a pilot; on a fresh
 Home Assistant OS installation, confirm the app build, startup, Ingress,
 runtime, graphics and dashboard. Keep an existing dashboard unchanged.
 For details and limitations see [app documentation](fox_updater/README.md).
+
+## Future updates
+
+App version 0.3.0 adds explicit catalog-based development updates. Configure a trusted private distribution repository and an expiring Contents: Read credential restricted to that repository in app options, then restart. Check for updates, download and verify a release, and explicitly activate it. Local verified versions remain available for rollback. Offline ZIPs remain supported. No house configuration or assets are updated by this operation.

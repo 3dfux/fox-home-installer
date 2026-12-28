@@ -28,6 +28,7 @@ def locked(root):
  finally:os.close(f)
 def pointer(root,channel,version):
  obj={'schema':1,'channel':channel,'version':version,'entry':f'releases/{channel}/{version}/fox-home-card.mjs'}
+ no_symlink(root/f'{channel}.json')
  atomic(root/f'{channel}.json',(json.dumps(obj,indent=2)+'\n').encode())
 def validate_payload(path,digest,channel,version):
  valid(channel,version)
@@ -45,12 +46,14 @@ def validate_payload(path,digest,channel,version):
   if sha(data[name])!=h:raise ValueError('File digest mismatch')
  return data
 def verify_installed(dest,channel,version):
- no_symlink(dest)
+ no_symlink(dest);no_symlink(dest/'manifest.json')
+ if not (dest/'manifest.json').is_file() or (dest/'manifest.json').stat().st_size>65536:raise ValueError('Invalid installed manifest size')
  m=json.loads((dest/'manifest.json').read_text())
  if (m.get('schema'),m.get('channel'),m.get('version'))!=(1,channel,version) or set(m.get('files',{}))!=ALLOWED-{'manifest.json'}:raise ValueError('Installed manifest invalid')
  if {p.name for p in dest.iterdir()}!=ALLOWED:raise ValueError('Unexpected installed files')
  for name,h in m['files'].items():
   no_symlink(dest/name)
+  if not (dest/name).is_file() or (dest/name).stat().st_size>MAX:raise ValueError('Invalid installed file size')
   if sha((dest/name).read_bytes())!=h:raise ValueError('Installed digest mismatch')
 def install(root,path,digest,channel,version,activate=False):
  data=validate_payload(path,digest,channel,version)

@@ -7,8 +7,9 @@ import tempfile
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
-from updater import install, activate, fetch_release, locked, atomic, no_symlink, valid, MAX
+from updater import install, activate, fetch_release, locked, atomic, no_symlink, valid, verify_installed, MAX
 from scene_pack import install_scene, LIMIT
+from catalog import fetch_catalog, fetch_catalog_runtime, version_key
 
 APP = Path(__file__).resolve().parent
 CORE = Path('/homeassistant/www/fox-core')
@@ -26,14 +27,59 @@ def ensure_loader(root):
         else:
             atomic(dst, source)
 
+def local_status(root, options):
+    """Report only validated installed versions and the active development pointer."""
+    installed = []
+    active = None
+    invalid = False
+    parent = root/'releases'/'development'
+    try:
+        no_symlink(parent)
+        if parent.is_dir():
+            for idx, dest in enumerate(parent.iterdir()):
+                if idx >= 512:
+                    break
+                try:
+                    version_key(dest.name)
+                    verify_installed(dest,'development',dest.name)
+                    installed.append(dest.name)
+                except (ValueError, KeyError, OSError, TypeError):
+                    continue
+        p = root/'development.json'
+        no_symlink(p)
+        if p.exists():
+            if not p.is_file() or p.stat().st_size > 8192:
+                raise ValueError('Invalid pointer')
+            obj = json.loads(p.read_bytes())
+            version = obj.get('version')
+            if obj != {'schema':1,'channel':'development','version':version,'entry':f'releases/development/{version}/fox-home-card.mjs'} or version not in installed:
+                raise ValueError('Invalid pointer')
+            active = version
+    except (ValueError, KeyError, OSError, TypeError, AttributeError):
+        invalid = True
+    return {'active':active,'installed':sorted(installed,key=version_key,reverse=True),'pointer_invalid':invalid,
+            'configured':bool(options.get('repo') and options.get('github_token'))}
+
 def execute(action, headers, body, options, core=CORE, house=HOUSE):
     version = headers.get('X-FOX-Version','')
     digest = headers.get('X-FOX-SHA256','')
+    if action == 'status':
+        return dict(local_status(core,options),message='Local development status')
+    if action == 'catalog':
+        versions = fetch_catalog(options)
+        return dict(local_status(core,options),versions=versions,message='Distribution checked')
+    if action == 'catalog-stage':
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/'runtime.zip'
+            p.write_bytes(fetch_catalog_runtime(options,version,digest))
+            install(core,p,digest,'development',version,False)
+        ensure_loader(core)
+        return dict(local_status(core,options),message='Verified and staged '+version+'. Activate explicitly below.')
     if action == 'activate':
         valid('development', version)
         ensure_loader(core)
         activate(core, 'development', version)
-        return {'message': 'Activated ' + version}
+        return dict(local_status(core,options),message='Activated ' + version)
     if action in ('core','fetch'):
         valid('development', version)
         if not re.fullmatch(r'[0-9A-Fa-f]{64}', digest):
@@ -49,7 +95,7 @@ def execute(action, headers, body, options, core=CORE, house=HOUSE):
                 p.write_bytes(body)
             install(core,p,digest,'development',version,False)
         ensure_loader(core)
-        return {'message': 'Verified and staged ' + version + '. Activate explicitly below.'}
+        return dict(local_status(core,options),message='Verified and staged ' + version + '. Activate explicitly below.')
     if action == 'scene':
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)/'scene.zip'
@@ -86,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed() or not hmac.compare_digest(self.headers.get('X-FOX-CSRF',''),CSRF):
             return self.reply(403,{'message':'Ingress session required'})
         action = urlsplit(self.path).path.strip('/')
-        if action not in ('core','fetch','scene','activate'):
+        if action not in ('core','fetch','scene','activate','status','catalog','catalog-stage'):
             return self.reply(404,{'message':'Not found'})
         try:
             if self.headers.get('Transfer-Encoding') or self.headers.get('Content-Type') != 'application/octet-stream':

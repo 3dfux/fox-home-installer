@@ -29,3 +29,23 @@ Existing local app upgrades preserve their options: select operation "wizard"
 in the Configuration tab and restart to open the UI. Legacy explicit
 inspect/fetch/activate operations remain available, including stable channel.
 Do not register stable and development loaders together.
+
+## Online development updates (0.3.0)
+Use a separately trusted **private distribution repository**, with a
+`catalog.json` in its main branch and verified generic ZIPs under `releases/`.
+Create a fine-grained, expiring read-only credential restricted to this repository
+(Contents: Read only). Prefer a separate service identity where available; do not
+use a broad/classic personal token or your main development repository. Enter
+repository and token only in local HA app Configuration, save and restart.
+No token is needed for offline use. The installer does not store tokens in www,
+expose them to its browser UI, or print them. Never share credentials in chat.
+GitHub fine-grained token access for outside collaborators can be limited;
+if a scoped credential is unavailable, continue with offline ZIPs.
+
+Open Web UI, check for updates, select a release and Download & verify.
+The catalog is trusted via the configured repository and HTTPS; SHA-256 matches
+the catalog entry and each runtime member is verified. It is not a digital
+signature or an independent source of trust. Select a verified local version and
+Activate / rollback. Refresh the HA dashboard afterward. No house assets, profile
+or resource registration is changed. The previous manual release operation
+remains for legacy GitHub release assets. No automatic downloads or activation.

@@ -1,8 +1,12 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOX Installer</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#111419;color:#f2f4f6}body{max-width:680px;margin:auto;padding:20px}h1{font-size:28px}h1 span{color:#f7cb70}section{border:1px solid #343b45;background:#1a1f25;border-radius:16px;padding:18px;margin:12px 0}h2{font-size:19px;margin:0 0 12px}p,label{color:#b4bdc8}label{display:block;margin:12px 0 4px}input,textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #47515e;border-radius:8px;background:#111419;color:inherit;font:inherit}button{background:#f7cb70;color:#191b20;border:0;border-radius:9px;padding:12px 16px;font:600 15px system-ui;margin:12px 8px 0 0;cursor:pointer}button.secondary{color:#f7cb70;background:#32302a}button:disabled{opacity:.5}output{display:block;white-space:pre-wrap;margin:12px 0;color:#83dcaf}code{overflow-wrap:anywhere;color:#f7cb70}textarea{min-height:110px}small{color:#aab3be}
-</style><body><h1><span>FOX</span> Installer</h1><p>Local setup · Development channel</p>
-<section><h2>1. Install FOX Home</h2><label for="version">Release version</label><input id="version" value="0.1.0-dev.65"><label for="corehash">Runtime SHA-256</label><input id="corehash" autocomplete="off" placeholder="64 hexadecimal characters"><label for="core">Runtime ZIP (not the manual bundle)</label><input id="core" type="file" accept=".zip"><button data-action="core">Verify &amp; stage ZIP</button><button class="secondary" data-action="fetch">Fetch configured repository</button><p><small>Repository download is optional and uses the repository and read-only token configured in app options.</small></p><button class="secondary" data-action="activate">Activate selected version / rollback</button></section>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#111419;color:#f2f4f6}body{max-width:680px;margin:auto;padding:20px}h1{font-size:28px}h1 span{color:#f7cb70}section{border:1px solid #343b45;background:#1a1f25;border-radius:16px;padding:18px;margin:12px 0}h2{font-size:19px;margin:0 0 12px}p,label{color:#b4bdc8}label{display:block;margin:12px 0 4px}input,textarea,select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #47515e;border-radius:8px;background:#111419;color:inherit;font:inherit}button{background:#f7cb70;color:#191b20;border:0;border-radius:9px;padding:12px 16px;font:600 15px system-ui;margin:12px 8px 0 0;cursor:pointer}button.secondary{color:#f7cb70;background:#32302a}button:disabled{opacity:.5}output{display:block;white-space:pre-wrap;margin:12px 0;color:#83dcaf}code{overflow-wrap:anywhere;color:#f7cb70}textarea{min-height:110px}small{color:#aab3be}
+</style><body><h1><span>FOX</span> Installer</h1><p>Local setup &amp; updates · Development channel</p>
+<section><h2>FOX Home updates</h2><p>Active: <strong id="active">Checking…</strong></p><p id="repo-status"></p><button data-action="status" class="secondary">Refresh local status</button><button data-action="catalog">Check for updates</button>
+<label for="available">Available releases</label><select id="available" disabled><option>No catalog loaded</option></select><p id="notes"></p><button data-action="catalog-stage" disabled>Download &amp; verify</button>
+<label for="installed">Verified local versions</label><select id="installed" disabled><option>No local versions</option></select><button data-action="activate-local" class="secondary" disabled>Activate / rollback</button>
+<p><small>Check and download are explicit. Only activation switches the development version. Your house and dashboard configuration stay untouched.</small></p></section>
+<section><h2>Offline install / manual release</h2><label for="version">Release version</label><input id="version" value="0.1.0-dev.66"><label for="corehash">Runtime SHA-256</label><input id="corehash" autocomplete="off" placeholder="64 hexadecimal characters"><label for="core">Runtime ZIP (not the manual bundle)</label><input id="core" type="file" accept=".zip"><button data-action="core">Verify &amp; stage ZIP</button><button class="secondary" data-action="fetch">Fetch exact GitHub release (legacy)</button><p><small>Optional legacy download for a repository that publishes GitHub release assets, not the distribution catalog.</small></p><button class="secondary" data-action="activate">Activate selected version / rollback</button></section>
 <section><h2>2. Install house graphics</h2><label for="scene">Private scene runtime ZIP</label><input id="scene" type="file" accept=".zip"><label for="scenehash">Scene SHA-256</label><input id="scenehash" autocomplete="off"><button data-action="scene">Verify &amp; install graphics</button><p id="base"></p></section>
 <section aria-live="polite"><h2>Result</h2><output id="result">Ready.</output></section>
 <section><h2>3. Create a test dashboard</h2><p>In Home Assistant Dashboard Resources, register this URL once as a JavaScript module:</p><code>/local/fox-core/fox-loader-development.js</code><p>Do not register both FOX loaders. Add a manual card in a new dashboard and paste the starter below; then assign your own entities in the visual editor.</p><textarea id="starter" readonly aria-label="Starter card YAML">type: custom:fox-home-core-card
@@ -14,19 +18,51 @@ profile:
   area_ids: []</textarea><button id="copy" class="secondary">Select starter YAML</button></section>
 <script nonce="__FOX_NONCE__">
 const q=id=>document.getElementById(id);
+let catalog=[], localVersions=[], busy=false, configured=false;
+const controls=[...document.querySelectorAll('[data-action]')];
+const selected=()=>catalog.find(r=>r.version===q('available').value);
+function syncControls(){
+  controls.forEach(b=>b.disabled=busy || (b.dataset.action==='catalog-stage'&&!selected()) || (b.dataset.action==='catalog'&&!configured) || (b.dataset.action==='activate-local'&&!localVersions.includes(q('installed').value)));
+  q('available').disabled=busy||!catalog.length;q('installed').disabled=busy||!localVersions.length;
+}
+function setOptions(el,values,empty){
+  const previous=el.value;el.replaceChildren();
+  if(!values.length){const option=new Option(empty,'');el.add(option)}
+  else values.forEach(v=>el.add(new Option(v,v)));
+  if(values.includes(previous))el.value=previous;
+}
+function updateNotes(){const entry=selected();q('notes').textContent=entry?entry.notes:'';syncControls()}
+q('available').onchange=updateNotes;q('installed').onchange=syncControls;
+function showStatus(result){
+  if(Array.isArray(result.installed)){
+    localVersions=result.installed;
+    q('active').textContent=result.pointer_invalid?'Invalid pointer — choose a verified local version':result.active||'Not activated';
+    setOptions(q('installed'),localVersions,'No local versions');
+    configured=result.configured===true;
+    q('repo-status').textContent=configured?'Distribution configured.':'For online updates set repository and scoped read-only token in the app configuration, then restart.';
+  }
+  if(Array.isArray(result.versions)){catalog=result.versions;setOptions(q('available'),catalog.map(r=>r.version),'No releases');updateNotes()}
+}
+
 q('copy').onclick=()=>{q('starter').focus();q('starter').select()};
-document.querySelectorAll('[data-action]').forEach(button=>button.onclick=async()=>{
-  const action=button.dataset.action, file=action==='core'?q('core').files[0]:action==='scene'?q('scene').files[0]:null;
+async function perform(action){
+  const file=action==='core'?q('core').files[0]:action==='scene'?q('scene').files[0]:null;
   if((action==='scene'||action==='core')&&!file){q('result').textContent='Choose a ZIP first.';return}
-  if(action==='activate'&&!confirm('Activate this staged development version?'))return;
-  const buttons=[...document.querySelectorAll('[data-action]')];buttons.forEach(b=>b.disabled=true);
-  q('result').textContent='Working…';
+  const entry=selected();
+  if(action==='catalog-stage'&&!entry)return;
+  const version=action==='catalog-stage'?entry.version:action==='activate-local'?q('installed').value:q('version').value.trim();
+  const digest=action==='catalog-stage'?entry.sha256:q(action==='scene'?'scenehash':'corehash').value.trim();
+  if((action==='activate'||action==='activate-local')&&!confirm('Activate '+version+'?'))return;
+  busy=true;syncControls();q('result').textContent='Working…';
   try{
     const base=location.pathname.replace(/\/?$/,'/');
-    const response=await fetch(base+action,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-FOX-CSRF':'__FOX_NONCE__','X-FOX-Version':q('version').value.trim(),'X-FOX-SHA256':q(action==='scene'?'scenehash':'corehash').value.trim()},body:file||new Blob([])});
+    const response=await fetch(base+(action==='activate-local'?'activate':action),{method:'POST',headers:{'Content-Type':'application/octet-stream','X-FOX-CSRF':'__FOX_NONCE__','X-FOX-Version':version,'X-FOX-SHA256':digest},body:file||new Blob([])});
     const result=await response.json();q('result').textContent=result.message;
-    if(response.ok&&result.scene_base){q('base').textContent=result.scene_base;if(result.starter)q('starter').value=result.starter}
+    if(response.ok){showStatus(result);if(result.scene_base){q('base').textContent=result.scene_base;if(result.starter)q('starter').value=result.starter}}
+    else if(action==='catalog'){catalog=[];setOptions(q('available'),[],'No catalog loaded');updateNotes()}
   }catch{q('result').textContent='Request failed. Reopen the app and check its status.'}
-  finally{buttons.forEach(b=>b.disabled=false)}
-});
+  finally{busy=false;syncControls()}
+}
+controls.forEach(b=>b.onclick=()=>perform(b.dataset.action));
+perform('status');
 </script></body></html>

@@ -1,3 +1,8 @@
+# 0.3.0
+- Development update panel: active release, verified installed versions, explicit catalog check, numeric release order and release notes.
+- Scoped private distribution catalog download with SHA-256 and manifest validation, no automatic activation.
+- Local selection for activation and rollback; offline ZIP/scene import remains available.
+
 # 0.2.0
 - Admin-only local setup UI with verified runtime upload and explicit activation/rollback.
 - Versioned private scene pack upload with archive and member checksums.
