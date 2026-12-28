@@ -24,3 +24,10 @@ For details and limitations see [app documentation](fox_updater/README.md).
 ## Future updates
 
 App version 0.3.0 adds explicit catalog-based development updates. Configure a trusted private distribution repository and an expiring Contents: Read credential restricted to that repository in app options, then restart. Check for updates, download and verify a release, and explicitly activate it. Local verified versions remain available for rollback. Offline ZIPs remain supported. No house configuration or assets are updated by this operation.
+
+## Online house graphics (0.4.0)
+Configure a separate private house repository and its scoped read-only token
+in app options. Check the private house catalog, select a house version and
+download/install the graphics directly on Home Assistant. No ZIP transfer
+from the phone is required. The installer displays the starter card YAML;
+existing assets and dashboard configuration stay untouched.

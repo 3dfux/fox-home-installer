@@ -1,3 +1,7 @@
+# 0.4.0
+- Explicit private house catalog and server-side verified scene download; offline ZIP retained.
+- Separate scoped asset credential, no profile activation or existing scene overwrite.
+
 # 0.3.0
 - Development update panel: active release, verified installed versions, explicit catalog check, numeric release order and release notes.
 - Scoped private distribution catalog download with SHA-256 and manifest validation, no automatic activation.

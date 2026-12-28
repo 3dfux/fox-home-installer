@@ -1,6 +1,6 @@
 name: FOX Update Manager (experimental)
 slug: fox_updater
-version: "0.3.0"
+version: "0.4.0"
 description: explicit, verified FOX frontend release installer
 arch: [aarch64, amd64]
 startup: application
@@ -15,10 +15,12 @@ map:
 options:
   operation: wizard
   channel: development
-  version: 0.1.0-dev.66
+  version: 0.1.0-dev.67
   repo: ""
   sha256: ""
   github_token: ""
+  asset_repo: ""
+  asset_token: ""
   activate: false
 schema:
   operation: list(wizard|inspect|fetch|activate)
@@ -27,4 +29,6 @@ schema:
   repo: str
   sha256: str
   github_token: password
+  asset_repo: str
+  asset_token: password
   activate: bool

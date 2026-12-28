@@ -6,8 +6,8 @@
 <label for="available">Available releases</label><select id="available" disabled><option>No catalog loaded</option></select><p id="notes"></p><button data-action="catalog-stage" disabled>Download &amp; verify</button>
 <label for="installed">Verified local versions</label><select id="installed" disabled><option>No local versions</option></select><button data-action="activate-local" class="secondary" disabled>Activate / rollback</button>
 <p><small>Check and download are explicit. Only activation switches the development version. Your house and dashboard configuration stay untouched.</small></p></section>
-<section><h2>Offline install / manual release</h2><label for="version">Release version</label><input id="version" value="0.1.0-dev.66"><label for="corehash">Runtime SHA-256</label><input id="corehash" autocomplete="off" placeholder="64 hexadecimal characters"><label for="core">Runtime ZIP (not the manual bundle)</label><input id="core" type="file" accept=".zip"><button data-action="core">Verify &amp; stage ZIP</button><button class="secondary" data-action="fetch">Fetch exact GitHub release (legacy)</button><p><small>Optional legacy download for a repository that publishes GitHub release assets, not the distribution catalog.</small></p><button class="secondary" data-action="activate">Activate selected version / rollback</button></section>
-<section><h2>2. Install house graphics</h2><label for="scene">Private scene runtime ZIP</label><input id="scene" type="file" accept=".zip"><label for="scenehash">Scene SHA-256</label><input id="scenehash" autocomplete="off"><button data-action="scene">Verify &amp; install graphics</button><p id="base"></p></section>
+<section><h2>Offline install / manual release</h2><label for="version">Release version</label><input id="version" value="0.1.0-dev.67"><label for="corehash">Runtime SHA-256</label><input id="corehash" autocomplete="off" placeholder="64 hexadecimal characters"><label for="core">Runtime ZIP (not the manual bundle)</label><input id="core" type="file" accept=".zip"><button data-action="core">Verify &amp; stage ZIP</button><button class="secondary" data-action="fetch">Fetch exact GitHub release (legacy)</button><p><small>Optional legacy download for a repository that publishes GitHub release assets, not the distribution catalog.</small></p><button class="secondary" data-action="activate">Activate selected version / rollback</button></section>
+<section><h2>Install house graphics</h2><p id="asset-status"></p><button data-action="asset-catalog" disabled>Check private house catalog</button><label for="assets">Available house versions</label><select id="assets" disabled><option>No catalog loaded</option></select><p id="asset-notes"></p><button data-action="asset-install" disabled>Download &amp; install graphics</button><p><small>Downloads run on Home Assistant. Existing house versions and dashboard configuration stay unchanged.</small></p><details><summary>Offline scene ZIP</summary><label for="scene">Private scene runtime ZIP</label><input id="scene" type="file" accept=".zip"><label for="scenehash">Scene SHA-256</label><input id="scenehash" autocomplete="off"><button data-action="scene">Verify &amp; install graphics</button></details><p id="base"></p></section>
 <section aria-live="polite"><h2>Result</h2><output id="result">Ready.</output></section>
 <section><h2>3. Create a test dashboard</h2><p>In Home Assistant Dashboard Resources, register this URL once as a JavaScript module:</p><code>/local/fox-core/fox-loader-development.js</code><p>Do not register both FOX loaders. Add a manual card in a new dashboard and paste the starter below; then assign your own entities in the visual editor.</p><textarea id="starter" readonly aria-label="Starter card YAML">type: custom:fox-home-core-card
 profile:
@@ -18,12 +18,13 @@ profile:
   area_ids: []</textarea><button id="copy" class="secondary">Select starter YAML</button></section>
 <script nonce="__FOX_NONCE__">
 const q=id=>document.getElementById(id);
-let catalog=[], localVersions=[], busy=false, configured=false;
+let catalog=[], localVersions=[], assets=[], busy=false, configured=false, assetsConfigured=false;
 const controls=[...document.querySelectorAll('[data-action]')];
 const selected=()=>catalog.find(r=>r.version===q('available').value);
+const selectedAsset=()=>assets.find(r=>r.scene===q('assets').value);
 function syncControls(){
-  controls.forEach(b=>b.disabled=busy || (b.dataset.action==='catalog-stage'&&!selected()) || (b.dataset.action==='catalog'&&!configured) || (b.dataset.action==='activate-local'&&!localVersions.includes(q('installed').value)));
-  q('available').disabled=busy||!catalog.length;q('installed').disabled=busy||!localVersions.length;
+  controls.forEach(b=>b.disabled=busy || (b.dataset.action==='catalog-stage'&&!selected()) || (b.dataset.action==='catalog'&&!configured) || (b.dataset.action==='activate-local'&&!localVersions.includes(q('installed').value)) || (b.dataset.action==='asset-catalog'&&!assetsConfigured) || (b.dataset.action==='asset-install'&&!selectedAsset()));
+  q('available').disabled=busy||!catalog.length;q('installed').disabled=busy||!localVersions.length;q('assets').disabled=busy||!assets.length;
 }
 function setOptions(el,values,empty){
   const previous=el.value;el.replaceChildren();
@@ -32,6 +33,8 @@ function setOptions(el,values,empty){
   if(values.includes(previous))el.value=previous;
 }
 function updateNotes(){const entry=selected();q('notes').textContent=entry?entry.notes:'';syncControls()}
+function updateAssetNotes(){const entry=selectedAsset();q('asset-notes').textContent=entry?entry.notes+' · '+(entry.size/1000000).toFixed(2)+' MB':'';syncControls()}
+q('assets').onchange=updateAssetNotes;
 q('available').onchange=updateNotes;q('installed').onchange=syncControls;
 function showStatus(result){
   if(Array.isArray(result.installed)){
@@ -39,8 +42,11 @@ function showStatus(result){
     q('active').textContent=result.pointer_invalid?'Invalid pointer — choose a verified local version':result.active||'Not activated';
     setOptions(q('installed'),localVersions,'No local versions');
     configured=result.configured===true;
+    assetsConfigured=result.assets_configured===true;
+    q('asset-status').textContent=assetsConfigured?'Private house repository configured.':'Set asset_repo and a scoped token in the app configuration, then restart.';
     q('repo-status').textContent=configured?'Distribution configured.':'For online updates set repository and scoped read-only token in the app configuration, then restart.';
   }
+  if(Array.isArray(result.scenes)){assets=result.scenes;setOptions(q('assets'),assets.map(r=>r.scene),'No house versions');updateAssetNotes()}
   if(Array.isArray(result.versions)){catalog=result.versions;setOptions(q('available'),catalog.map(r=>r.version),'No releases');updateNotes()}
 }
 
@@ -48,10 +54,10 @@ q('copy').onclick=()=>{q('starter').focus();q('starter').select()};
 async function perform(action){
   const file=action==='core'?q('core').files[0]:action==='scene'?q('scene').files[0]:null;
   if((action==='scene'||action==='core')&&!file){q('result').textContent='Choose a ZIP first.';return}
-  const entry=selected();
-  if(action==='catalog-stage'&&!entry)return;
-  const version=action==='catalog-stage'?entry.version:action==='activate-local'?q('installed').value:q('version').value.trim();
-  const digest=action==='catalog-stage'?entry.sha256:q(action==='scene'?'scenehash':'corehash').value.trim();
+  const entry=selected(), asset=selectedAsset();
+  if((action==='catalog-stage'&&!entry)||(action==='asset-install'&&!asset))return;
+  const version=action==='asset-install'?asset.scene:action==='catalog-stage'?entry.version:action==='activate-local'?q('installed').value:q('version').value.trim();
+  const digest=action==='asset-install'?asset.sha256:action==='catalog-stage'?entry.sha256:q(action==='scene'?'scenehash':'corehash').value.trim();
   if((action==='activate'||action==='activate-local')&&!confirm('Activate '+version+'?'))return;
   busy=true;syncControls();q('result').textContent='Working…';
   try{
@@ -60,6 +66,7 @@ async function perform(action){
     const result=await response.json();q('result').textContent=result.message;
     if(response.ok){showStatus(result);if(result.scene_base){q('base').textContent=result.scene_base;if(result.starter)q('starter').value=result.starter}}
     else if(action==='catalog'){catalog=[];setOptions(q('available'),[],'No catalog loaded');updateNotes()}
+    else if(action==='asset-catalog'){assets=[];setOptions(q('assets'),[],'No catalog loaded');updateAssetNotes()}
   }catch{q('result').textContent='Request failed. Reopen the app and check its status.'}
   finally{busy=false;syncControls()}
 }

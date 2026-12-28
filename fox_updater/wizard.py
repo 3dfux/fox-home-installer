@@ -8,8 +8,9 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
 from updater import install, activate, fetch_release, locked, atomic, no_symlink, valid, verify_installed, MAX
-from scene_pack import install_scene, LIMIT
+from scene_pack import install_scene, validate as validate_scene, LIMIT
 from catalog import fetch_catalog, fetch_catalog_runtime, version_key
+from asset_catalog import asset_credentials, fetch_asset_catalog, download_scene
 
 APP = Path(__file__).resolve().parent
 CORE = Path('/homeassistant/www/fox-core')
@@ -58,7 +59,8 @@ def local_status(root, options):
     except (ValueError, KeyError, OSError, TypeError, AttributeError):
         invalid = True
     return {'active':active,'installed':sorted(installed,key=version_key,reverse=True),'pointer_invalid':invalid,
-            'configured':bool(options.get('repo') and options.get('github_token'))}
+            'configured':bool(options.get('repo') and options.get('github_token')),
+            'assets_configured':all(asset_credentials(options))}
 
 def execute(action, headers, body, options, core=CORE, house=HOUSE):
     version = headers.get('X-FOX-Version','')
@@ -96,6 +98,19 @@ def execute(action, headers, body, options, core=CORE, house=HOUSE):
             install(core,p,digest,'development',version,False)
         ensure_loader(core)
         return dict(local_status(core,options),message='Verified and staged ' + version + '. Activate explicitly below.')
+    if action == 'asset-catalog':
+        # Parts/hashes are validated server-side; only selection metadata goes to the UI.
+        entries=[{k:r[k] for k in ('scene','sha256','size','notes')} for r in fetch_asset_catalog(options)]
+        return {'scenes':entries,'message':'Private house catalog checked'}
+    if action == 'asset-install':
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/'scene.zip'
+            download_scene(options,version,digest,p)
+            # Refuse a valid archive with a different scene ID.
+            if validate_scene(p,digest)[0]!=version:
+                raise ValueError('Scene ID does not match catalog')
+            result=install_scene(house,p,digest)
+        return dict(result,message='Verified scene installed. Copy the starter into a NEW manual card.')
     if action == 'scene':
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)/'scene.zip'
@@ -132,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed() or not hmac.compare_digest(self.headers.get('X-FOX-CSRF',''),CSRF):
             return self.reply(403,{'message':'Ingress session required'})
         action = urlsplit(self.path).path.strip('/')
-        if action not in ('core','fetch','scene','activate','status','catalog','catalog-stage'):
+        if action not in ('core','fetch','scene','activate','status','catalog','catalog-stage','asset-catalog','asset-install'):
             return self.reply(404,{'message':'Not found'})
         try:
             if self.headers.get('Transfer-Encoding') or self.headers.get('Content-Type') != 'application/octet-stream':

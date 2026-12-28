@@ -49,3 +49,16 @@ signature or an independent source of trust. Select a verified local version and
 Activate / rollback. Refresh the HA dashboard afterward. No house assets, profile
 or resource registration is changed. The previous manual release operation
 remains for legacy GitHub release assets. No automatic downloads or activation.
+
+## Online house graphics (0.4.0)
+A separate, private house repository contains its own asset-catalog.json and
+immutable versioned scene chunks. Set asset_repo and asset_token (Contents:
+read only, limited to that house repository) in app Configuration. If a
+single scoped token covers both distribution and that house, asset_token can
+be left blank; asset_repo must still be explicit. Save and restart.
+In the Web UI choose Check private house catalog, select the version and
+Download & install graphics. Downloads occur on HA, not the phone. The
+catalog, each chunk, the complete ZIP and each scene member are checked.
+Copy the supplied starter into a new card; existing cards and scenes are
+not changed. Offline scene ZIP remains available. Do not share household
+repositories or tokens between households.
