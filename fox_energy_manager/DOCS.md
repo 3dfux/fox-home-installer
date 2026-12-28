@@ -14,7 +14,13 @@
 5. Set enabled true and start manually. Read the app Log. Stop to exit.
    A restart resets the EV gate; validated package cache can be reused.
    Logs are local and include measured power and hypothetical allocations.
-No device service calls, API actions or state writes. The Supervisor token
-has API privileges beyond read-only; the application's implemented path is
-GET-only. Do not configure device automation from the outputs. HA app
+No device service calls or API actions. Optional publish_status (default false) writes only the synthetic sensor.fox_energy_manager_shadow state; it never sends a hardware action. Do not attach automations to that state. If the entity already exists without the FOX owner marker, publication is refused. Stop the app to stop publication; old state expires in FOX dashboard and may remain in HA until restart. The Supervisor token
+has API privileges beyond read-only; the application's observation path is
+GET-only; optional status publication is confined to the synthetic entity. Do not configure device automation from the outputs. HA app
 build/install and real sensor behavior require a manual site pilot.
+
+Version 0.1.1: Enable publish_status only if you want the dashboard's
+optional manager status. This writes a synthetic UI status, not a sensor
+reading or hardware state. In FOX Home enable Energy planning (simulation)
+and select sensor.fox_energy_manager_shadow under Controls. If Supervisor
+rejects synthetic state publication, see the log; observations still work.
