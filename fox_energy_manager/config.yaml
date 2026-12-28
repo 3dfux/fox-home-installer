@@ -1,0 +1,44 @@
+name: FOX Energy Manager (experimental)
+slug: fox_energy_manager
+version: "0.1.0"
+description: Local read-only energy observation and hypothetical allocation
+arch: [aarch64, amd64]
+startup: application
+boot: manual
+homeassistant_api: true
+options:
+  enabled: false
+  repo: ""
+  github_token: ""
+  grid_import: ""
+  grid_export: ""
+  battery_discharge: ""
+  battery_soc: ""
+  reserve_pct: 20
+  battery_demand_w: 0
+  ev_demand_w: 0
+  priority: battery
+  minimum_ev_w: 0
+  start_margin_w: 0
+  dwell_seconds: 30
+  max_gap_seconds: 45
+  max_age_seconds: 30
+  poll_seconds: 10
+schema:
+  enabled: bool
+  repo: str
+  github_token: password
+  grid_import: str
+  grid_export: str
+  battery_discharge: str
+  battery_soc: str
+  reserve_pct: float(0,100)
+  battery_demand_w: float(0,1000000)
+  ev_demand_w: float(0,1000000)
+  priority: list(battery|ev)
+  minimum_ev_w: float(0,1000000)
+  start_margin_w: float(0,1000000)
+  dwell_seconds: int(1,3600)
+  max_gap_seconds: int(1,3600)
+  max_age_seconds: int(1,3600)
+  poll_seconds: int(5,300)
